@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import Editor from '@monaco-editor/react'
 import { TabButton } from '@/components/email-activity/detail/email-viewer/tab-button'
+import { useMonacoTheme } from './monaco-theme'
 import { useHtmlValidation } from './use-html-validation'
 
 type Tab = 'html' | 'preview'
@@ -14,6 +15,7 @@ interface HtmlEditorProps {
 export function HtmlEditor({ value, onChange, height = '500px' }: HtmlEditorProps) {
   const [tab, setTab] = useState<Tab>('html')
   const { handleMount } = useHtmlValidation(value)
+  const monacoTheme = useMonacoTheme()
 
   const handleChange = (val: string | undefined) => {
     onChange(val ?? '')
@@ -38,7 +40,7 @@ export function HtmlEditor({ value, onChange, height = '500px' }: HtmlEditorProp
             value={value}
             onChange={handleChange}
             onMount={handleMount}
-            theme="vs-dark"
+            theme={monacoTheme}
             options={{
               minimap: { enabled: false },
               fontSize: 13,

@@ -4,12 +4,16 @@ import {
   RichEmailEditor,
   type RichEmailEditorRef,
 } from '@/components/email-editor/rich-email-editor'
+import { EmailPreview } from '@/components/email-editor/email-preview'
 import { getHtmlErrors } from '@/components/html-editor/html-validator'
+import { useMonacoTheme } from '@/components/html-editor/monaco-theme'
 import { useHtmlValidation } from '@/components/html-editor/use-html-validation'
 import { LayoutFormFields } from '@/components/layouts/form/fields'
+import './layout-html-editor.css'
 import { AppPreloader } from '@/components/loader/pre-loader'
 import { useHandleApiError } from '@/hooks/useHandleApiError'
 import { NodeENVType } from '@/libraries/fetch'
+import { mergeTemplateIntoLayout } from '@/utils/helpers/layout.helper'
 import { useCreateLayout, useLayouts } from '@/resources/hooks/layout/use-layout'
 import {
   useCreateTemplate,
@@ -17,7 +21,8 @@ import {
   useUpdateTemplate,
 } from '@/resources/hooks/template/use-template'
 import { getAssetServeUrl, uploadAssets } from '@/resources/queries/vaulta'
-import Editor from '@monaco-editor/react'
+import Editor, { type OnMount } from '@monaco-editor/react'
+import type * as Monaco from 'monaco-editor'
 import { Button } from '@shadcn/ui/button'
 import {
   Dialog,
@@ -30,9 +35,16 @@ import {
 import { Input } from '@shadcn/ui/input'
 import { Label } from '@shadcn/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@shadcn/ui/select'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@shadcn/ui/tooltip'
 import { Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import {
+  composeLayoutHtmlForEditing,
+  extractTemplateHtmlFromLayoutEditor,
+  getLayoutHtmlReadOnlyRanges,
+  getTemplateHtmlEditableRanges,
+} from './layout-html-editor'
 import { EmptyContent } from 'tessera-ui'
 import { TagsInput, toast } from 'tessera-ui/components'
 
@@ -74,10 +86,14 @@ export function TemplateFormContent({
   const [replyTo, setReplyTo] = useState('')
   const [layoutId, setLayoutId] = useState<string>(NO_LAYOUT)
   const richEditorRef = useRef<RichEmailEditorRef>(null)
+  const lastValidHtmlEditorValueRef = useRef('')
   const [editorReady, setEditorReady] = useState(false)
-  const [tab, setTab] = useState<'edit' | 'html'>('edit')
+  const [tab, setTab] = useState<'edit' | 'html' | 'preview'>('edit')
   const [htmlValue, setHtmlValue] = useState('')
-  const { handleMount: handleHtmlEditorMount } = useHtmlValidation(htmlValue)
+  const htmlValueRef = useRef(htmlValue)
+  const [previewHtml, setPreviewHtml] = useState('')
+  const [layoutTooltipOpen, setLayoutTooltipOpen] = useState(false)
+  const monacoTheme = useMonacoTheme()
   const [tags, setTags] = useState<string[]>([])
 
   const {
@@ -91,6 +107,177 @@ export function TemplateFormContent({
     { page: 1, size: 100 },
     { enabled: !!token }
   )
+
+  const selectedLayout = layoutsData?.items.find((layout) => layout.id === layoutId)
+  const layoutHtml =
+    selectedLayout?.html ?? (data?.layout?.id === layoutId ? data.layout.html : undefined)
+  const htmlEditorValue = composeLayoutHtmlForEditing(layoutHtml, htmlValue)
+  const { handleMount: handleHtmlValidationMount } = useHtmlValidation(htmlEditorValue)
+  htmlValueRef.current = htmlValue
+
+  useEffect(() => {
+    setLayoutTooltipOpen(false)
+  }, [layoutId])
+
+  const handleHtmlEditorMount: OnMount = (editor, monaco) => {
+    handleHtmlValidationMount(editor, monaco)
+    lastValidHtmlEditorValueRef.current = editor.getValue()
+    let readOnlyDecorationIds: string[] = []
+
+    const updateReadOnlyLayoutDecorations = () => {
+      const model = editor.getModel()
+      if (!model) return
+      const decorations = getLayoutHtmlReadOnlyRanges(model.getValue(), layoutHtml).flatMap(
+        ({ start, end }) => {
+          if (start === end) return []
+          const from = model.getPositionAt(start)
+          const to = model.getPositionAt(end)
+          return [
+            {
+              range: new monaco.Range(from.lineNumber, from.column, to.lineNumber, to.column),
+              options: { inlineClassName: 'sendly-layout-readonly' },
+            },
+          ]
+        }
+      )
+      readOnlyDecorationIds = editor.deltaDecorations(readOnlyDecorationIds, decorations)
+    }
+
+    updateReadOnlyLayoutDecorations()
+
+    const foldingProvider = monaco.languages.registerFoldingRangeProvider('html', {
+      provideFoldingRanges(model: Monaco.editor.ITextModel) {
+        const regions: Monaco.languages.FoldingRange[] = []
+        const openRegions: number[] = []
+        for (let line = 1; line <= model.getLineCount(); line += 1) {
+          const lineContent = model.getLineContent(line)
+          if (/^\s*<!--\s*#region Layout\b/.test(lineContent)) openRegions.push(line)
+          else if (/^\s*<!--\s*#endregion\s*-->/.test(lineContent)) {
+            const start = openRegions.pop()
+            if (start !== undefined && line > start) regions.push({ start, end: line })
+          }
+        }
+        return regions.map(({ start, end }) => ({
+          start,
+          end,
+          kind: monaco.languages.FoldingRangeKind.Region,
+        }))
+      },
+    })
+    editor.onDidDispose(() => foldingProvider.dispose())
+
+    if (layoutHtml) {
+      const longLayoutRegions = [...editor.getValue().matchAll(/^\s*<!-- #region Layout.*$/gm)]
+        .map((match) =>
+          match.index === undefined
+            ? 0
+            : (editor.getModel()?.getPositionAt(match.index).lineNumber ?? 0)
+        )
+        .filter((line) => {
+          const model = editor.getModel()
+          return !!model && line > 0 && line < model.getLineCount()
+        })
+        .filter((startLine) => {
+          const model = editor.getModel()
+          if (!model) return false
+          for (let line = startLine + 1; line <= model.getLineCount(); line += 1) {
+            if (/^\s*<!-- #endregion -->/.test(model.getLineContent(line))) {
+              return line - startLine >= 20
+            }
+          }
+          return false
+        })
+
+      if (longLayoutRegions.length > 0) {
+        requestAnimationFrame(() => {
+          void (async () => {
+            for (const lineNumber of longLayoutRegions) {
+              editor.setPosition({ lineNumber, column: 1 })
+              await editor.getAction('editor.fold')?.run()
+            }
+            const templateRange = getTemplateHtmlEditableRanges(editor.getValue())[0]
+            const templatePosition = editor.getModel()?.getPositionAt(templateRange?.start ?? -1)
+            if (templateRange && templatePosition) editor.setPosition(templatePosition)
+          })()
+        })
+      }
+    }
+
+    editor.onKeyDown((event) => {
+      const model = editor.getModel()
+      const selection = editor.getSelection()
+      if (!model || !selection || !layoutHtml) return
+
+      const key = event.browserEvent.key
+      const modifiedShortcut = (event.ctrlKey || event.metaKey) && /^[vxzyh]$/i.test(key)
+      const editKey =
+        !event.ctrlKey &&
+        !event.metaKey &&
+        (key.length === 1 ||
+          key === 'Backspace' ||
+          key === 'Delete' ||
+          key === 'Enter' ||
+          key === 'Tab')
+      if (!modifiedShortcut && !editKey) return
+
+      const start = model.getOffsetAt(selection.getStartPosition())
+      const end = model.getOffsetAt(selection.getEndPosition())
+      const isTemplateContent = getTemplateHtmlEditableRanges(model.getValue()).some(
+        (range) => start >= range.start && end <= range.end
+      )
+      if (!isTemplateContent) {
+        event.preventDefault()
+        setLayoutTooltipOpen(true)
+      }
+    })
+
+    editor.onDidChangeModelContent(() => {
+      updateReadOnlyLayoutDecorations()
+      const value = editor.getValue()
+      const result = extractTemplateHtmlFromLayoutEditor(value, layoutHtml, htmlValueRef.current)
+      if (!result.valid) {
+        setLayoutTooltipOpen(true)
+        const lastValidValue = lastValidHtmlEditorValueRef.current
+        if (value !== lastValidValue) editor.setValue(lastValidValue)
+        return
+      }
+
+      lastValidHtmlEditorValueRef.current = value
+      htmlValueRef.current = result.templateHtml
+      setHtmlValue(result.templateHtml)
+    })
+
+    editor.onMouseDown((event) => {
+      const position = event.target.position
+      const model = editor.getModel()
+      if (!position || !model || !layoutHtml) return
+
+      const ranges = getTemplateHtmlEditableRanges(model.getValue())
+      if (ranges.length === 0) return
+      const offset = model.getOffsetAt(position)
+      const isTemplateContent = ranges.some((range) => offset >= range.start && offset <= range.end)
+
+      if (isTemplateContent) {
+        setLayoutTooltipOpen(false)
+        return
+      }
+
+      event.event.preventDefault()
+      setLayoutTooltipOpen(true)
+    })
+  }
+
+  const handleHtmlEditorChange = (value: string | undefined) => {
+    const result = extractTemplateHtmlFromLayoutEditor(value ?? '', layoutHtml, htmlValue)
+    if (!result.valid) {
+      setLayoutTooltipOpen(true)
+      return
+    }
+    setLayoutTooltipOpen(false)
+    lastValidHtmlEditorValueRef.current = value ?? ''
+    htmlValueRef.current = result.templateHtml
+    setHtmlValue(result.templateHtml)
+  }
 
   useEffect(() => {
     if (data) {
@@ -142,9 +329,14 @@ export function TemplateFormContent({
     }
   }
 
-  const handleTabChange = async (next: 'edit' | 'html') => {
+  const handleTabChange = async (next: 'edit' | 'html' | 'preview') => {
     if (next === 'html') {
       setHtmlValue((await richEditorRef.current?.getHTML()) ?? '')
+    } else if (next === 'preview') {
+      const contentHtml =
+        tab === 'html' ? htmlValue : ((await richEditorRef.current?.getHTML()) ?? '')
+
+      setPreviewHtml(layoutHtml ? mergeTemplateIntoLayout(layoutHtml, contentHtml) : contentHtml)
     } else if (tab === 'html') {
       richEditorRef.current?.setContent(htmlValue)
     }
@@ -420,34 +612,61 @@ export function TemplateFormContent({
                 <TabButton active={tab === 'html'} onClick={() => handleTabChange('html')}>
                   HTML
                 </TabButton>
+                <TabButton active={tab === 'preview'} onClick={() => handleTabChange('preview')}>
+                  Preview
+                </TabButton>
               </div>
               <div className="border border-t-0 rounded-b overflow-hidden">
                 <div className={tab === 'edit' ? '' : 'hidden'}>
                   <RichEmailEditor
                     ref={richEditorRef}
                     height="550px"
+                    layoutHtml={layoutHtml}
                     onReady={() => setEditorReady(true)}
                     onUploadImage={handleUploadImage}
                   />
                 </div>
+                {tab === 'preview' && <EmailPreview html={previewHtml} height="550px" />}
                 {tab === 'html' && (
-                  <Editor
-                    height="550px"
-                    language="html"
-                    value={htmlValue}
-                    onChange={(v) => setHtmlValue(v ?? '')}
-                    onMount={handleHtmlEditorMount}
-                    theme="vs-dark"
-                    options={{
-                      minimap: { enabled: false },
-                      fontSize: 13,
-                      lineNumbers: 'on',
-                      scrollBeyondLastLine: false,
-                      wordWrap: 'on',
-                      tabSize: 2,
-                      automaticLayout: true,
-                    }}
-                  />
+                  <TooltipProvider delayDuration={0}>
+                    <Tooltip open={layoutTooltipOpen} onOpenChange={setLayoutTooltipOpen}>
+                      <TooltipTrigger asChild>
+                        <div>
+                          <Editor
+                            key={selectedLayout?.id ?? NO_LAYOUT}
+                            height="550px"
+                            width="100%"
+                            language="html"
+                            value={htmlEditorValue}
+                            onChange={handleHtmlEditorChange}
+                            onMount={handleHtmlEditorMount}
+                            theme={monacoTheme}
+                            options={{
+                              minimap: { enabled: false },
+                              fontSize: 13,
+                              lineNumbers: 'on',
+                              scrollBeyondLastLine: false,
+                              wordWrap: 'on',
+                              tabSize: 2,
+                              automaticLayout: true,
+                              folding: true,
+                              showFoldingControls: 'always',
+                            }}
+                          />
+                        </div>
+                      </TooltipTrigger>
+                      {layoutId !== NO_LAYOUT && (
+                        <TooltipContent side="top" align="start" className="max-w-80">
+                          <p>This is the layout for this template.</p>
+                          <Link
+                            to={`/layouts/${layoutId}/edit`}
+                            className="text-primary underline underline-offset-2">
+                            Edit this layout
+                          </Link>
+                        </TooltipContent>
+                      )}
+                    </Tooltip>
+                  </TooltipProvider>
                 )}
               </div>
             </div>
