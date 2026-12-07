@@ -7,5 +7,17 @@ const CONTENT_PLACEHOLDER = /\$\{\s*content\s*\}/g
  */
 export function mergeTemplateIntoLayout(layoutHtml: string, templateHtml: string): string {
   if (!CONTENT_PLACEHOLDER.test(layoutHtml)) return templateHtml
-  return layoutHtml.replace(CONTENT_PLACEHOLDER, () => templateHtml)
+  const merged = layoutHtml.replace(CONTENT_PLACEHOLDER, () => templateHtml)
+  if (!/<style\b[^>]*data-sendly=["']dark-colors["']/i.test(templateHtml)) return merged
+  return merged.replace(/<\/head\s*>/i, (closeHead) => {
+    const metadata = [
+      !/<meta\b[^>]*name=["']color-scheme["']/i.test(merged) &&
+        '<meta name="color-scheme" content="light dark">',
+      !/<meta\b[^>]*name=["']supported-color-schemes["']/i.test(merged) &&
+        '<meta name="supported-color-schemes" content="light dark">',
+    ]
+      .filter(Boolean)
+      .join('')
+    return `${metadata}${closeHead}`
+  })
 }

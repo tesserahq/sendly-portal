@@ -4,7 +4,7 @@ import { NodeENVType } from '@/libraries/fetch'
 import { useLayout, useDeleteLayout } from '@/resources/hooks/layout/use-layout'
 import { AppPreloader } from '@/components/loader/pre-loader'
 import { DetailContent } from '@/components/detail-content'
-import { EmailViewer } from '@/components/email-activity/detail/email-viewer/email-viewer'
+import { EmailPreview } from '@/components/email-editor/email-preview'
 import { EmptyContent } from 'tessera-ui'
 import { DateTime } from 'tessera-ui/components'
 import { Popover, PopoverContent, PopoverTrigger } from '@shadcn/ui/popover'
@@ -113,7 +113,7 @@ export function LayoutOverviewContent({
         </div>
 
         <div className="mt-10">
-          <EmailViewer html={data.html} raw={data.html} />
+          <EmailPreview html={data.html} height="600px" title="Layout preview" />
         </div>
       </DetailContent>
 

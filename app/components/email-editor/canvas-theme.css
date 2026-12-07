@@ -1,16 +1,7 @@
-/* Visual-only override for the live editing canvas.
- * Templates authored as raw HTML often center their outer table via
- * align="center" (or an inline margin:auto style) — meaningful for how the
- * email renders in an inbox, but it makes editing awkward (a narrow column
- * floating in a wide canvas while its own text stays left-aligned). This
- * only changes how it *looks* while editing; the underlying node attributes
- * are untouched, so exported/saved HTML still centers as originally authored.
+/* Centering is deliberately left alone: the canvas is meant to look like the
+ * message that is sent, so a table the author (or the layout) centers has to
+ * center here too, exactly as it does in the Preview tab.
  */
-
-.re-canvas [align='center'] {
-  margin-left: 0 !important;
-  margin-right: 0 !important;
-}
 
 /* The bubble menu's text-align buttons set a non-standard `alignment="..."`
  * HTML attribute (not `style="text-align:..."`, not even the legacy `align`
@@ -32,4 +23,12 @@
 }
 .re-canvas [alignment='justify'] {
   text-align: justify;
+}
+
+/* The editor's root Container uses a fixed email width but its ProseMirror
+ * wrapper is not centered like React Email's rendered table. Keep the editor
+ * canvas aligned with the composed preview. */
+.re-canvas .tiptap > .node-container {
+  margin-left: auto !important;
+  margin-right: auto !important;
 }

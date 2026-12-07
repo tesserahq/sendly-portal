@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import Editor from '@monaco-editor/react'
 import { TabButton } from '@/components/email-activity/detail/email-viewer/tab-button'
+import { useMonacoTheme } from './monaco-theme'
 import { useHtmlValidation } from './use-html-validation'
+import { EmailPreview } from '@/components/email-editor/email-preview'
 
 type Tab = 'html' | 'preview'
 
@@ -14,6 +16,7 @@ interface HtmlEditorProps {
 export function HtmlEditor({ value, onChange, height = '500px' }: HtmlEditorProps) {
   const [tab, setTab] = useState<Tab>('html')
   const { handleMount } = useHtmlValidation(value)
+  const monacoTheme = useMonacoTheme()
 
   const handleChange = (val: string | undefined) => {
     onChange(val ?? '')
@@ -38,7 +41,7 @@ export function HtmlEditor({ value, onChange, height = '500px' }: HtmlEditorProp
             value={value}
             onChange={handleChange}
             onMount={handleMount}
-            theme="vs-dark"
+            theme={monacoTheme}
             options={{
               minimap: { enabled: false },
               fontSize: 13,
@@ -53,15 +56,14 @@ export function HtmlEditor({ value, onChange, height = '500px' }: HtmlEditorProp
         )}
 
         {tab === 'preview' && (
-          <iframe
-            srcDoc={
+          <EmailPreview
+            html={
               value ||
               '<p style="padding:16px;font-size:14px;color:#9ca3af">Nothing to preview yet.</p>'
             }
-            style={{ height }}
-            className="w-full border-0"
-            sandbox=""
+            height={height}
             title="HTML Preview"
+            className="border-0"
           />
         )}
       </div>
