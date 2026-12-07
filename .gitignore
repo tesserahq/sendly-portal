@@ -8,3 +8,4 @@ node_modules
 .react-router/
 .husky/
 .claude/
+.zed/

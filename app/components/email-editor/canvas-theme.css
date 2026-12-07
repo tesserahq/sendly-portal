@@ -24,3 +24,11 @@
 .re-canvas [alignment='justify'] {
   text-align: justify;
 }
+
+/* The editor's root Container uses a fixed email width but its ProseMirror
+ * wrapper is not centered like React Email's rendered table. Keep the editor
+ * canvas aligned with the composed preview. */
+.re-canvas .tiptap > .node-container {
+  margin-left: auto !important;
+  margin-right: auto !important;
+}

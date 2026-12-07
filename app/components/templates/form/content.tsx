@@ -622,6 +622,7 @@ export function TemplateFormContent({
                     ref={richEditorRef}
                     height="550px"
                     layoutHtml={layoutHtml}
+                    templateHtml={data?.html ?? htmlValue}
                     onReady={() => setEditorReady(true)}
                     onUploadImage={handleUploadImage}
                   />

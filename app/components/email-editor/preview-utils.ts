@@ -8,9 +8,13 @@ const CSS_COMMENT_PATTERN = /\/\*[\s\S]*?\*\//g
 
 export function buildPreviewDocument(html: string): string {
   if (FULL_DOCUMENT_PATTERN.test(html)) return html
+  const responsiveColors = /<style\b[^>]*data-sendly=["']dark-colors["']/i.test(html)
   return (
     '<!doctype html><html><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    (responsiveColors
+      ? '<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">'
+      : '') +
     `</head><body>${html}</body></html>`
   )
 }

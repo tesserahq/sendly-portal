@@ -45,6 +45,8 @@ export interface ScopeLayoutCssOptions {
    */
   bodyClasses?: string[]
   bodyId?: string
+  /** Layout container classes whose content slot is represented by the editor root. */
+  contentContainerClasses?: string[]
 }
 
 /** Every `<style>` block of the layout document, joined. */
@@ -84,6 +86,42 @@ export function getLayoutBody(html: string | undefined | null): LayoutBody {
   }
 }
 
+/** Finds the nearest classed table around the layout's `${content}` slot. */
+export function getLayoutContentContainerClasses(html: string | undefined | null): string[] {
+  if (!html) return []
+  const slot = /\$\{\s*content\s*\}/gi.exec(html)
+  if (!slot) return []
+
+  const stack: Array<{ tag: string; classes: string[] }> = []
+  const tagPattern = /<\/?([a-z][\w:-]*)\b([^>]*)>/gi
+  let match: RegExpExecArray | null
+  while ((match = tagPattern.exec(html)) && match.index < slot.index) {
+    const tag = match[1].toLowerCase()
+    const raw = match[0]
+    if (raw.startsWith('</')) {
+      const index = stack.map((item) => item.tag).lastIndexOf(tag)
+      if (index >= 0) stack.length = index
+      continue
+    }
+    const classes =
+      match[2]
+        .match(/\bclass\s*=\s*(["'])(.*?)\1/i)?.[2]
+        .split(/\s+/)
+        .filter(Boolean) ?? []
+    if (tag === 'table' && classes.length > 0) return classes
+    if (!/^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i.test(tag)) {
+      stack.push({ tag, classes })
+    }
+  }
+
+  return (
+    [...stack]
+      .reverse()
+      .find((item) => item.classes.length > 0 && item.tag !== 'body' && item.tag !== 'html')
+      ?.classes ?? []
+  )
+}
+
 /**
  * Rewrites a layout stylesheet so it only applies inside `scope`.
  *
@@ -103,13 +141,16 @@ export function scopeLayoutCss(
   const scheme = typeof options === 'string' ? undefined : options.scheme
   const bodyClasses = typeof options === 'string' ? [] : (options.bodyClasses ?? [])
   const bodyId = typeof options === 'string' ? undefined : options.bodyId
-  return scopeRuleList(css, scope, { scheme, bodyClasses, bodyId })
+  const contentContainerClasses =
+    typeof options === 'string' ? [] : (options.contentContainerClasses ?? [])
+  return scopeRuleList(css, scope, { scheme, bodyClasses, bodyId, contentContainerClasses })
 }
 
 interface RuleTarget {
   scheme?: CanvasColorScheme
   bodyClasses: string[]
   bodyId?: string
+  contentContainerClasses: string[]
 }
 
 function scopeRuleList(css: string, scope: string, target: RuleTarget): string {
@@ -204,6 +245,17 @@ function scopeSelector(selector: string, scope: string, target: RuleTarget): str
   const withoutRoot = normalized.replace(/^(?:(?:html|body|:root)\b\s*)+/i, '').trim()
   if (!withoutRoot) return scope
 
+  const containerClass = target.contentContainerClasses.find((className) =>
+    new RegExp(`^(?:(?:table|div)\\s*)?\\.${escapeRegExp(className)}(?:\\b|$)`).test(withoutRoot)
+  )
+  if (containerClass) {
+    const remainder = withoutRoot.replace(
+      new RegExp(`^(?:(?:table|div)\\s*)?\\.${escapeRegExp(containerClass)}`),
+      ''
+    )
+    return `${scope} > .node-container${remainder}`
+  }
+
   // A lone `.email-body` / `#page` is the layout's own body element, which the
   // canvas root replaces (otherwise its background, and its dark-mode
   // counterpart, would target an element that does not exist in the canvas).
@@ -215,6 +267,10 @@ function scopeSelector(selector: string, scope: string, target: RuleTarget): str
   }
 
   return `${scope} ${withoutRoot}`
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 interface BlockBoundary {

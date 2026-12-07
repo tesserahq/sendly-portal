@@ -1,4 +1,5 @@
 import { DetailContent } from '@/components/detail-content'
+import { EmailPreview } from '@/components/email-editor/email-preview'
 import { AppPreloader } from '@/components/loader/pre-loader'
 import { TagsPreview } from '@/components/tags-preview/tags-preview'
 import {
@@ -228,12 +229,7 @@ export function TemplateOverviewContent({
         </div>
 
         <div className="mt-10">
-          <iframe
-            srcDoc={previewHtml}
-            className="w-full h-[600px] border-0"
-            sandbox=""
-            title="Email Content"
-          />
+          <EmailPreview html={previewHtml} height="600px" title="Email Content" />
         </div>
       </DetailContent>
 
