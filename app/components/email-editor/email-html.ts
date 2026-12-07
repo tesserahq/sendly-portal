@@ -46,34 +46,6 @@ export function finalizeEditorHtml(html: string): string {
   return stripBackgroundColors(stripRootContainerCentering(stripHtmlDocumentWrapper(html)))
 }
 
-/** Removes artifacts written by the removed responsive-color experiment. */
-export function stripLegacyResponsiveColorArtifacts(html: string): string {
-  return html
-    .replace(/<!--\s*sendly:responsive-colors:[\s\S]*?-->/gi, '')
-    .replace(/<style[^>]*id=["']sendly-responsive-colors["'][^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<meta[^>]*data-sendly=["']responsive-colors["'][^>]*>/gi, '')
-    .replace(
-      /(\sclass=)(["'])([\s\S]*?)\2/gi,
-      (match, prefix: string, quote: string, value: string) => {
-        if (
-          !/\bsx-(?:heading|paragraph|button|container|table)-(?:text|background|border)\b/.test(
-            value
-          )
-        ) {
-          return match
-        }
-        const classes = value
-          .replace(
-            /\bsx-(?:heading|paragraph|button|container|table)-(?:text|background|border)\b/g,
-            ''
-          )
-          .replace(/\s+/g, ' ')
-          .trim()
-        return classes ? `${prefix}${quote}${classes}${quote}` : ''
-      }
-    )
-}
-
 function getLayoutButtonColorStyles(layoutHtml: string | undefined, classNames: string[]): string {
   if (!layoutHtml) return ''
   const css = [...layoutHtml.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]

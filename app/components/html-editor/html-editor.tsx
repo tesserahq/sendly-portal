@@ -3,6 +3,7 @@ import Editor from '@monaco-editor/react'
 import { TabButton } from '@/components/email-activity/detail/email-viewer/tab-button'
 import { useMonacoTheme } from './monaco-theme'
 import { useHtmlValidation } from './use-html-validation'
+import { EmailPreview } from '@/components/email-editor/email-preview'
 
 type Tab = 'html' | 'preview'
 
@@ -55,15 +56,14 @@ export function HtmlEditor({ value, onChange, height = '500px' }: HtmlEditorProp
         )}
 
         {tab === 'preview' && (
-          <iframe
-            srcDoc={
+          <EmailPreview
+            html={
               value ||
               '<p style="padding:16px;font-size:14px;color:#9ca3af">Nothing to preview yet.</p>'
             }
-            style={{ height }}
-            className="w-full border-0"
-            sandbox=""
+            height={height}
             title="HTML Preview"
+            className="border-0"
           />
         )}
       </div>

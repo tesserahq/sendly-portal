@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { EDITOR_CANVAS_SCOPE as SCOPE } from './layout-css'
 import { RichEmailEditor } from './rich-email-editor'
@@ -39,7 +39,7 @@ describe('RichEmailEditor layout styles', () => {
     })
   })
 
-  it('switches the canvas between the light and dark design', async () => {
+  it('keeps the layout styles in the design canvas without exposing dark controls', async () => {
     render(<RichEmailEditor layoutHtml={LAYOUT} />)
 
     const style = await waitFor(() => {
@@ -47,20 +47,9 @@ describe('RichEmailEditor layout styles', () => {
       if (!tag) throw new Error('layout styles not injected')
       return tag
     })
-    // Light is the default: the layout's dark block is not applied.
-    expect(style.textContent).not.toContain('#111111')
-    expect(style.textContent).not.toContain('prefers-color-scheme')
-
-    fireEvent.click(screen.getByRole('button', { name: /dark/i }))
-
-    await waitFor(() => {
-      expect(layoutStyleTag()?.textContent).toContain(`${SCOPE}{background-color:#111111}`)
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: /light/i }))
-
-    await waitFor(() => {
-      expect(layoutStyleTag()?.textContent).not.toContain('#111111')
-    })
+    expect(style.textContent).toContain('#111111')
+    expect(screen.queryByRole('button', { name: /dark/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /light/i })).toBeNull()
+    expect(screen.queryByLabelText('Dark mode colors')).toBeNull()
   })
 })

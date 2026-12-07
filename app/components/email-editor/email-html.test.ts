@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  finalizeEditorHtml,
-  normalizeLegacyButtonLinks,
-  stripLegacyResponsiveColorArtifacts,
-} from './email-html'
+import { finalizeEditorHtml, normalizeLegacyButtonLinks } from './email-html'
 
 const COMPOSED = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html dir="ltr" lang="en">
@@ -33,19 +29,6 @@ describe('finalizeEditorHtml', () => {
     expect(output).not.toContain('prefers-color-scheme')
     expect(output).not.toContain('background-color:#ffffff')
     expect(output).toContain('<h1')
-  })
-
-  it('removes artifacts from the retired responsive-color experiment on load', () => {
-    const html =
-      '<!--sendly:responsive-colors:{"enabled":true}-->' +
-      '<meta name="color-scheme" data-sendly="responsive-colors">' +
-      '<style id="sendly-responsive-colors">.sx-heading-text{color:white}</style>' +
-      '<h1 class="title sx-heading-text">Hello</h1>'
-    const output = stripLegacyResponsiveColorArtifacts(html)
-
-    expect(output).not.toContain('responsive-colors')
-    expect(output).not.toContain('sx-heading-text')
-    expect(output).toContain('<h1 class="title">Hello</h1>')
   })
 
   it('converts legacy layout button links into styled React Email button nodes', () => {
